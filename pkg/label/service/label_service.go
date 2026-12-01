@@ -1,6 +1,7 @@
 package label_service
 
 import (
+	"github.com/evolution-foundation/evolution-go/pkg/sessionstate"
 	"context"
 	"errors"
 	"time"
@@ -25,7 +26,7 @@ type LabelService interface {
 }
 
 type labelService struct {
-	clientPointer    map[string]*whatsmeow.Client
+	clientPointer    *sessionstate.Map[*whatsmeow.Client]
 	whatsmeowService whatsmeow_service.WhatsmeowService
 	labelRepository  label_repository.LabelRepository
 	loggerWrapper    *logger_wrapper.LoggerManager
@@ -50,12 +51,12 @@ type EditLabelStruct struct {
 }
 
 func (l *labelService) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
-	client := l.clientPointer[instanceId]
+	client := l.clientPointer.Get(instanceId)
 	l.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking client connection status - Client exists: %v", instanceId, client != nil)
 
 	if client == nil {
 		l.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := l.whatsmeowService.StartInstance(instanceId)
+		err := l.whatsmeowService.RecoverClient(instanceId)
 		if err != nil {
 			l.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")
@@ -64,7 +65,7 @@ func (l *labelService) ensureClientConnected(instanceId string) (*whatsmeow.Clie
 		l.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Instance started, waiting 2 seconds...", instanceId)
 		time.Sleep(2 * time.Second)
 
-		client = l.clientPointer[instanceId]
+		client = l.clientPointer.Get(instanceId)
 		l.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] Checking new client - Exists: %v, Connected: %v",
 			instanceId,
 			client != nil,
@@ -226,7 +227,7 @@ func (l *labelService) GetLabels(instance *instance_model.Instance) ([]label_mod
 }
 
 func NewLabelService(
-	clientPointer map[string]*whatsmeow.Client,
+	clientPointer *sessionstate.Map[*whatsmeow.Client],
 	whatsmeowService whatsmeow_service.WhatsmeowService,
 	labelRepository label_repository.LabelRepository,
 	loggerWrapper *logger_wrapper.LoggerManager,

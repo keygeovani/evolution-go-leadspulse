@@ -168,7 +168,12 @@ func (i *instanceHandler) Reconnect(ctx *gin.Context) {
 		return
 	}
 
-	err := i.instanceService.Reconnect(instance)
+	var err error
+	if ctx.Query("recover") == "1" {
+		err = i.instanceService.Recover(instance)
+	} else {
+		err = i.instanceService.Reconnect(instance)
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
